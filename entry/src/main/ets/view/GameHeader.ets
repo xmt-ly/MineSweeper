@@ -1,6 +1,6 @@
 // @file 表头：余雷数（LCD 风）+ 表情按钮（点按=新游戏）+ 计时器（LCD 风）
-import { GameStatus } from '../model/GameModel';
-import { GameViewModel } from '../viewmodel/GameViewModel';
+import { GameStatus, GameViewModel } from 'gamecore';
+import { GameUtil } from 'commons';
 
 @ComponentV2
 export struct GameHeader {
@@ -16,16 +16,6 @@ export struct GameHeader {
       default:
         return '🙂';
     }
-  }
-
-  private pad(n: number): string {
-    if (n < 10) {
-      return `00${n}`;
-    }
-    if (n < 100) {
-      return `0${n}`;
-    }
-    return `${n}`;
   }
 
   build() {
@@ -57,7 +47,7 @@ export struct GameHeader {
           this.onNewGame();
         })
 
-      Text(this.pad(this.vm.elapsedSeconds))
+      Text(GameUtil.padSeconds(this.vm.elapsedSeconds))
         .fontSize($r('app.float.header_font_size'))
         .fontWeight(FontWeight.Bold)
         .fontColor($r('app.color.text_light'))

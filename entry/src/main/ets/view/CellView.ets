@@ -1,7 +1,11 @@
-// @file 单个棋格：现代扁平 + 柔和阴影 + 多设备输入
-//   鼠标（电脑）：左键=翻开、右键=插旗、点已翻数字=chord（onMouse 区分按键）
-//   触屏（手机/平板）：点按=插旗（工具"铲"时=翻开）、长按=直接翻开、点数字=chord（onTouch，仅手指）
-import { Cell } from '../model/GameModel';
+// @file 单个棋格：只负责渲染 + 上报原始事件，不含交互策略
+// 鼠标和触摸两条通道都接收（不确定设备是否把点击转成触摸），
+// 靠 accept() 去重，保证一次点击只产生一个动作。
+import { Cell } from 'gamecore';
+import { GameConstants } from 'commons';
+
+/** 同一次点击可能同时触发 onMouse 与 onTouch，此窗口内的重复动作丢弃 */
+const DEDUPE_MS: number = 400;
 
 @ComponentV2
 export struct CellView {
@@ -9,15 +13,25 @@ export struct CellView {
   @Param cellIndex: number = 0;
   @Param fontSizeVp: number = 18;
   @Param cellSizeVp: number = 36;
-  // 工具是否处于"铲"（翻开）：true 时触屏点按=翻开；false（"旗"）时点按=插旗
-  @Param toolIsReveal: boolean = false;
-  @Event onReveal: (index: number) => void = () => {};
-  @Event onFlag: (index: number) => void = () => {};
+  @Event onPrimary: (index: number) => void = () => {};
+  @Event onSecondary: (index: number) => void = () => {};
+  @Event onLong: (index: number) => void = () => {};
   @Event onNumberTap: (index: number) => void = () => {};
 
   private downX: number = -1;
   private downY: number = -1;
   private downTs: number = 0;
+  private lastActAt: number = 0;
+
+  /** 去重：一次点击只放行一个动作 */
+  private accept(): boolean {
+    const now = Date.now();
+    if (now - this.lastActAt < DEDUPE_MS) {
+      return false;
+    }
+    this.lastActAt = now;
+    return true;
+  }
 
   private numberColor(count: number): Resource {
     switch (count) {
@@ -77,12 +91,6 @@ export struct CellView {
     return $r('app.color.cell_hidden_border');
   }
 
-  private chord(): void {
-    if (this.cell.isRevealed && this.cell.adjacentMines > 0) {
-      this.onNumberTap(this.cellIndex);
-    }
-  }
-
   build() {
     Stack({ alignContent: Alignment.Center }) {
       if (this.glyph() !== '') {
@@ -100,53 +108,55 @@ export struct CellView {
     .backgroundColor(this.tileBackground())
     .borderRadius(Math.max(4, Math.floor(this.cellSizeVp * 0.12)))
     .border({ width: 1, color: this.tileBorder() })
-    // 鼠标：左键松开=翻开（数字格=chord），右键松开=插旗
+    // 鼠标通道
     .onMouse((event: MouseEvent) => {
       if (event.action !== MouseAction.Release) {
         return;
       }
       if (event.button === MouseButton.Right) {
-        if (!this.cell.isRevealed) {
-          this.onFlag(this.cellIndex);
+        if (!this.cell.isRevealed && this.accept()) {
+          this.onSecondary(this.cellIndex);
         }
       } else if (event.button === MouseButton.Left) {
         if (this.cell.isRevealed) {
-          this.chord();
-        } else {
-          this.onReveal(this.cellIndex);
+          if (this.accept()) {
+            this.onNumberTap(this.cellIndex);
+          }
+        } else if (this.accept()) {
+          this.onPrimary(this.cellIndex);
         }
       }
     })
-    // 触屏（仅手指）：记录按下，Up 时按时长判定 点按 / 长按
+    // 触摸通道
     .onTouch((event: TouchEvent) => {
-      // 鼠标左键会被系统转换成触摸事件，仅处理真实手指来源，避免重复触发
-      if (event.sourceTool !== SourceTool.Finger || event.touches.length === 0) {
+      const pts = event.touches.length > 0 ? event.touches : event.changedTouches;
+      if (pts.length === 0) {
         return;
       }
-      const t = event.touches[0];
+      const t = pts[0];
       if (event.type === TouchType.Down) {
         this.downX = t.x;
         this.downY = t.y;
         this.downTs = Date.now();
-      } else if (event.type === TouchType.Up) {
-        const moved = Math.abs(t.x - this.downX) > this.cellSizeVp * 0.5 ||
-          Math.abs(t.y - this.downY) > this.cellSizeVp * 0.5;
-        if (moved) {
-          return;
+        return;
+      }
+      if (event.type !== TouchType.Up) {
+        return;
+      }
+      if (Math.abs(t.x - this.downX) > this.cellSizeVp * 0.5 ||
+        Math.abs(t.y - this.downY) > this.cellSizeVp * 0.5) {
+        return;
+      }
+      if (this.cell.isRevealed) {
+        if (this.accept()) {
+          this.onNumberTap(this.cellIndex);
         }
-        const dur = Date.now() - this.downTs;
-        if (this.cell.isRevealed) {
-          this.chord();
-          return;
+      } else if (Date.now() - this.downTs >= GameConstants.LONG_PRESS_MS) {
+        if (this.accept()) {
+          this.onLong(this.cellIndex);
         }
-        if (dur >= 320) {
-          // 长按：直接翻开（触屏主操作，不受工具影响）
-          this.onReveal(this.cellIndex);
-        } else if (this.toolIsReveal) {
-          this.onReveal(this.cellIndex);
-        } else {
-          this.onFlag(this.cellIndex);
-        }
+      } else if (this.accept()) {
+        this.onPrimary(this.cellIndex);
       }
     })
   }

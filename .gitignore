@@ -1,5 +1,6 @@
 /node_modules
-/oh_modules
+**/oh_modules
+**/BuildProfile.ets
 /local.properties
 /.idea
 **/build

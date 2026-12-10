@@ -1,15 +1,15 @@
 // @file 扫雷主页面：难度、棋盘、表头、二选一提示、自动标雷
 // 桌面（鼠标）：左键=翻开 / 右键或工具切换=插旗 / 点已翻数字=chord
 // 触屏：长按=翻开，点按=插旗
-import { DifficultyPresets, GameConfig, GameStatus } from '../model/GameModel';
+import { DifficultyPresets, GameConfig, GameStatus, GameViewModel } from 'gamecore';
+import { DeviceUtil } from 'commons';
 import { display } from '@kit.ArkUI';
-import { GameViewModel } from '../viewmodel/GameViewModel';
 import { GameHeader } from '../view/GameHeader';
 import { DifficultyBar } from '../view/DifficultyBar';
 import { BoardView } from '../view/BoardView';
 
-@ComponentV2
 @Entry
+@ComponentV2
 struct Index {
   @Local vm: GameViewModel = new GameViewModel();
   @Local difficulty: number = 1;
@@ -18,9 +18,13 @@ struct Index {
   @Local customHeight: number = 15;
   @Local customMines: number = 20;
   @Local autoFlagOn: boolean = false;
+  // 默认"铲"：点按/左键=翻开（手机模拟器与桌面均可直接翻开）；切到"旗"则点按=插旗
   @Local toolFlag: boolean = false;
+  // 按屏幕宽度断点判定：2in1 用鼠标模型，phone/tablet 用触摸模型（只走一条通道）
+  @Local useMouse: boolean = false;
 
   aboutToAppear(): void {
+    this.useMouse = DeviceUtil.isMouseDevice();
     this.vm.newGame();
   }
 
@@ -97,22 +101,32 @@ struct Index {
     return index % this.vm.getGridWidth();
   }
 
-  // 翻开（鼠标左键 / 触屏长按 / 工具"铲"点按）：二选一终局→猜雷；否则翻开
-  private onReveal(index: number): void {
+  // 统一出口：二选一终局时任何点击都当"猜雷"
+  private handleAction(index: number, reveal: boolean): void {
     if (this.vm.isChoiceCandidate(index)) {
       this.vm.applyChoiceAt(index);
       return;
     }
-    this.vm.reveal(this.rowFromIndex(index), this.colFromIndex(index));
+    if (reveal) {
+      this.vm.reveal(this.rowFromIndex(index), this.colFromIndex(index));
+    } else {
+      this.vm.toggleFlag(this.rowFromIndex(index), this.colFromIndex(index));
+    }
   }
 
-  // 插旗（鼠标右键 / 触屏点按"旗"工具）：二选一终局→猜雷；否则插旗
-  private onFlag(index: number): void {
-    if (this.vm.isChoiceCandidate(index)) {
-      this.vm.applyChoiceAt(index);
-      return;
-    }
-    this.vm.toggleFlag(this.rowFromIndex(index), this.colFromIndex(index));
+  // 主操作：鼠标设备固定翻开；触摸设备跟随工具（⛏翻开 / 🚩插旗）
+  private onPrimary(index: number): void {
+    this.handleAction(index, this.useMouse ? true : !this.toolFlag);
+  }
+
+  // 次操作（鼠标右键）：固定插旗
+  private onSecondary(index: number): void {
+    this.handleAction(index, false);
+  }
+
+  // 触摸长按：与主操作相反
+  private onLong(index: number): void {
+    this.handleAction(index, this.toolFlag);
   }
 
   private onNumberTap(index: number): void {
@@ -179,12 +193,14 @@ struct Index {
       Scroll() {
         BoardView({
           vm: this.vm,
-          toolIsReveal: this.toolFlag,
-          onReveal: (i: number): void => {
-            this.onReveal(i);
+          onPrimary: (i: number): void => {
+            this.onPrimary(i);
           },
-          onFlag: (i: number): void => {
-            this.onFlag(i);
+          onSecondary: (i: number): void => {
+            this.onSecondary(i);
+          },
+          onLong: (i: number): void => {
+            this.onLong(i);
           },
           onNumberTap: (i: number): void => {
             this.onNumberTap(i);
@@ -260,36 +276,45 @@ struct Index {
         .justifyContent(FlexAlign.Start)
       }
 
-      Row({ space: 12 }) {
-        // 触屏工具切换：点按格子的含义（🚩=插旗 / ⛏=翻开）；长按始终翻开；桌面鼠标左键翻开、右键插旗
-        Text(this.toolFlag ? '⛏' : '🚩')
-          .fontSize(18)
-          .fontColor(this.toolFlag ? $r('app.color.text_light') : $r('app.color.text_secondary'))
-          .backgroundColor($r('app.color.input_background'))
-          .borderRadius(10)
-          .width(38)
-          .height(38)
-          .textAlign(TextAlign.Center)
-          .border({
-            width: 1,
-            color: this.toolFlag ? $r('app.color.accent') : $r('app.color.input_border')
-          })
-          .onClick(() => {
-            this.toolFlag = !this.toolFlag;
-          })
-        Text($r('app.string.tool_hint'))
+      Row({ space: 10 }) {
+        // 点按模式：两段式，高亮那段 = 点按格子会发生什么（明显是二选一，不会再被当成普通按钮）
+        Row({ space: 2 }) {
+          Text($r('app.string.tool_reveal'))
+            .fontSize($r('app.float.status_font_size'))
+            .fontColor(this.toolFlag ? $r('app.color.diff_normal') : $r('app.color.text_light'))
+            .backgroundColor(this.toolFlag ? Color.Transparent : $r('app.color.accent'))
+            .borderRadius(9)
+            .padding({ left: 10, right: 10, top: 6, bottom: 6 })
+            .onClick(() => {
+              this.toolFlag = false;
+            })
+          Text($r('app.string.tool_flag'))
+            .fontSize($r('app.float.status_font_size'))
+            .fontColor(this.toolFlag ? $r('app.color.text_light') : $r('app.color.diff_normal'))
+            .backgroundColor(this.toolFlag ? $r('app.color.accent') : Color.Transparent)
+            .borderRadius(9)
+            .padding({ left: 10, right: 10, top: 6, bottom: 6 })
+            .onClick(() => {
+              this.toolFlag = true;
+            })
+        }
+        .padding(4)
+        .backgroundColor($r('app.color.input_background'))
+        .borderRadius(12)
+        .border({ width: 1, color: $r('app.color.input_border') })
+
+        Blank()
+
+        // 标签紧贴开关左侧，避免被当成工具切换
+        Text($r('app.string.auto_flag'))
           .fontSize($r('app.float.status_font_size'))
           .fontColor($r('app.color.text_secondary'))
-
         Toggle({ type: ToggleType.Switch, isOn: this.autoFlagOn })
           .selectedColor($r('app.color.accent'))
           .onChange((isOn: boolean) => {
             this.autoFlagOn = isOn;
             this.vm.autoFlag = isOn;
           })
-        Text($r('app.string.auto_flag'))
-          .fontSize($r('app.float.status_font_size'))
-          .fontColor($r('app.color.text_secondary'))
       }
       .width('100%')
       .justifyContent(FlexAlign.SpaceBetween)

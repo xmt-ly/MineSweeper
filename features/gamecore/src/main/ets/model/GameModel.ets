@@ -1,4 +1,6 @@
 // @file 扫雷数据模型：格子、游戏状态、难度预设（复刻 minesweeper.cn 规格）
+import { GameConstants, GameUtil } from 'commons';
+
 @ObservedV2
 export class Cell {
   @Trace isMine: boolean = false;
@@ -16,9 +18,9 @@ export enum GameStatus {
 }
 
 export class GameConfig {
-  rows: number = 9;
-  cols: number = 9;
-  mines: number = 10;
+  rows: number = GameConstants.DEFAULT_ROWS;
+  cols: number = GameConstants.DEFAULT_COLS;
+  mines: number = GameConstants.DEFAULT_MINES;
 
   constructor(rows?: number, cols?: number, mines?: number) {
     if (rows !== undefined) {
@@ -35,16 +37,17 @@ export class GameConfig {
 
 // 网站各难度规格：基础 9x9/10，中级 16x16/40，专家 16x30/99，自定义默认 15x15/20
 export class DifficultyPresets {
-  static EASY: GameConfig = new GameConfig(9, 9, 10);
-  static MEDIUM: GameConfig = new GameConfig(16, 16, 40);
-  static EXPERT: GameConfig = new GameConfig(16, 30, 99);
-  static CUSTOM: GameConfig = new GameConfig(15, 15, 20);
+  static EASY: GameConfig = new GameConfig(
+    GameConstants.EASY_ROWS, GameConstants.EASY_COLS, GameConstants.EASY_MINES);
+  static MEDIUM: GameConfig = new GameConfig(
+    GameConstants.MEDIUM_ROWS, GameConstants.MEDIUM_COLS, GameConstants.MEDIUM_MINES);
+  static EXPERT: GameConfig = new GameConfig(
+    GameConstants.EXPERT_ROWS, GameConstants.EXPERT_COLS, GameConstants.EXPERT_MINES);
+  static CUSTOM: GameConfig = new GameConfig(
+    GameConstants.CUSTOM_ROWS, GameConstants.CUSTOM_COLS, GameConstants.CUSTOM_MINES);
 
-  // 网站"满屏"难度雷数公式：面积>=480 格按 20.625% 密度，否则 O^2/5760 + O/8
+  // 满屏难度雷数公式委托给公共工具
   static fullScreenMines(totalCells: number): number {
-    if (totalCells >= 480) {
-      return Math.floor(totalCells * 0.20625);
-    }
-    return Math.floor(totalCells * totalCells / 5760 + totalCells / 8);
+    return GameUtil.fullScreenMines(totalCells);
   }
 }

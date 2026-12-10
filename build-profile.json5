@@ -37,6 +37,30 @@
           ]
         }
       ]
+    },
+    {
+      "name": "commons",
+      "srcPath": "./commons",
+      "targets": [
+        {
+          "name": "default",
+          "applyToProducts": [
+            "default"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "gamecore",
+      "srcPath": "./features/gamecore",
+      "targets": [
+        {
+          "name": "default",
+          "applyToProducts": [
+            "default"
+          ]
+        }
+      ]
     }
   ]
 }

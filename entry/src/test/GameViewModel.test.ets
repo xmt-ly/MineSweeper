@@ -1,6 +1,5 @@
 import { describe, it, expect } from '@ohos/hypium';
-import { GameConfig, GameStatus } from '../main/ets/model/GameModel';
-import { GameViewModel } from '../main/ets/viewmodel/GameViewModel';
+import { GameConfig, GameStatus, GameViewModel } from 'gamecore';
 
 function makeBoard(rows: number, cols: number, mines: number): GameViewModel {
   const vm = new GameViewModel();

@@ -3,6 +3,7 @@
 // - chord：数字旁标记雷数 >= 数字时，翻开周围所有未插旗的隐藏格
 // - 终局"二选一"：未明格恰好 1 雷 + 1 安全格时，任选一边猜雷；
 //   猜错时若能把雷重排过去且已翻数字全部保持成立则继续，否则判负
+import { GameConstants, GameUtil, LogUtil } from 'commons';
 import { Cell, GameConfig, GameStatus } from '../model/GameModel';
 
 const NEIGHBOR_OFFSETS: Array<Array<number>> = [
@@ -43,6 +44,7 @@ export class GameViewModel {
     }
     this.cells = grid;
     this.minesRemaining = this.config.mines;
+    LogUtil.info(`新局开始 ${this.config.rows}x${this.config.cols}，雷数 ${this.config.mines}`);
   }
 
   dispose(): void {
@@ -50,7 +52,7 @@ export class GameViewModel {
   }
 
   getCell(row: number, col: number): Cell {
-    return this.cells[row * this.config.cols + col];
+    return this.cells[GameUtil.indexFromRC(row, col, this.config.cols)];
   }
 
   getCellByIndex(index: number): Cell {
@@ -58,7 +60,7 @@ export class GameViewModel {
   }
 
   cellIndex(row: number, col: number): number {
-    return row * this.config.cols + col;
+    return GameUtil.indexFromRC(row, col, this.config.cols);
   }
 
   getGridHeight(): number {
@@ -135,11 +137,14 @@ export class GameViewModel {
       if (neighbor.isRevealed || neighbor.isFlagged) {
         continue;
       }
-      neighbor.isRevealed = true;
       if (neighbor.isMine) {
+        neighbor.isRevealed = true;
         hitMine = neighbor;
       } else if (neighbor.adjacentMines === 0) {
+        // 0 格交给泛洪：它负责翻开并连锁展开
         this.floodReveal(nr, nc);
+      } else {
+        neighbor.isRevealed = true;
       }
     }
     if (hitMine !== null) {
@@ -158,7 +163,7 @@ export class GameViewModel {
   }
 
   applyChoiceAt(index: number): void {
-    this.applyChoice((index / this.config.cols) | 0, index % this.config.cols);
+    this.applyChoice(GameUtil.rowFromIndex(index, this.config.cols), GameUtil.colFromIndex(index, this.config.cols));
   }
 
   // 二选一：玩家指定某格为雷。
@@ -189,7 +194,8 @@ export class GameViewModel {
       this.finishChoiceMove();
       return;
     }
-    this.lose(picked);
+    // 猜错：炸的是真正的那颗雷，不是玩家点错的安全格
+    this.lose(this.getCellByIndex(otherIndex));
   }
 
   refreshChoiceState(): void {
@@ -224,14 +230,12 @@ export class GameViewModel {
   }
 
   private revealSafeCell(index: number): void {
-    const cell = this.getCellByIndex(index);
-    if (cell.isMine) {
+    if (this.getCellByIndex(index).isMine) {
       return;
     }
-    cell.isRevealed = true;
-    if (cell.adjacentMines === 0) {
-      this.floodReveal((index / this.config.cols) | 0, index % this.config.cols);
-    }
+    // floodReveal 会翻开该格：数字格只翻自己，0 格连锁展开
+    this.floodReveal(GameUtil.rowFromIndex(index, this.config.cols),
+      GameUtil.colFromIndex(index, this.config.cols));
   }
 
   private finishChoiceMove(): void {
@@ -284,22 +288,22 @@ export class GameViewModel {
     this.config.mines = mineCount;
     const outside: number[] = [];
     for (let i = 0; i < totalCells; i++) {
-      const r = (i / this.config.cols) | 0;
-      const c = i % this.config.cols;
-      if (Math.abs(r - safeRow) <= 1 && Math.abs(c - safeCol) <= 1) {
+      const r = GameUtil.rowFromIndex(i, this.config.cols);
+      const c = GameUtil.colFromIndex(i, this.config.cols);
+      if (Math.abs(r - safeRow) <= GameConstants.SAFE_RADIUS && Math.abs(c - safeCol) <= GameConstants.SAFE_RADIUS) {
         continue;
       }
       outside.push(i);
     }
     while (outside.length > 0 && mineCount > 0) {
-      const pick = outside.splice((Math.random() * outside.length) | 0, 1)[0];
+      const pick = outside.splice(GameUtil.randomInt(outside.length), 1)[0];
       this.cells[pick].isMine = true;
       mineCount--;
     }
     for (let i = 0; i < totalCells; i++) {
       const cell = this.cells[i];
       if (!cell.isMine) {
-        cell.adjacentMines = this.countAdjacentMines((i / this.config.cols) | 0, i % this.config.cols);
+        cell.adjacentMines = this.countAdjacentMines(GameUtil.rowFromIndex(i, this.config.cols), GameUtil.colFromIndex(i, this.config.cols));
       }
     }
     this.minesPlaced = true;
@@ -317,8 +321,8 @@ export class GameViewModel {
     while (head < queue.length) {
       const current = queue[head];
       head++;
-      const cr = (current / this.config.cols) | 0;
-      const cc = current % this.config.cols;
+      const cr = GameUtil.rowFromIndex(current, this.config.cols);
+      const cc = GameUtil.colFromIndex(current, this.config.cols);
       const cell = this.getCell(cr, cc);
       if (cell.isRevealed || cell.isFlagged) {
         continue;
@@ -341,17 +345,40 @@ export class GameViewModel {
     }
   }
 
+  // 自动标雷：只标"能被已翻数字推出来"的雷（旗数 == 数字时，其余隐藏邻居必是雷），
+  // 不读 isMine 真值，因此不会剧透，也不会让"二选一"失效
   private autoFlagHiddenMines(): void {
-    let flagged = this.countFlagged();
-    let need = this.config.mines - flagged;
-    if (need <= 0) {
-      return;
-    }
-    for (let i = 0; i < this.cells.length; i++) {
-      const cell = this.cells[i];
-      if (need > 0 && !cell.isRevealed && !cell.isFlagged && cell.isMine) {
-        cell.isFlagged = true;
-        need--;
+    let changed = true;
+    while (changed) {
+      changed = false;
+      for (let r = 0; r < this.config.rows; r++) {
+        for (let c = 0; c < this.config.cols; c++) {
+          const cell = this.getCell(r, c);
+          if (!cell.isRevealed || cell.adjacentMines === 0) {
+            continue;
+          }
+          let flags = 0;
+          const hidden: number[] = [];
+          for (let i = 0; i < NEIGHBOR_OFFSETS.length; i++) {
+            const nr = r + NEIGHBOR_OFFSETS[i][0];
+            const nc = c + NEIGHBOR_OFFSETS[i][1];
+            if (nr < 0 || nr >= this.config.rows || nc < 0 || nc >= this.config.cols) {
+              continue;
+            }
+            const n = this.getCell(nr, nc);
+            if (n.isFlagged) {
+              flags++;
+            } else if (!n.isRevealed) {
+              hidden.push(this.cellIndex(nr, nc));
+            }
+          }
+          if (hidden.length > 0 && flags === cell.adjacentMines) {
+            for (const idx of hidden) {
+              this.cells[idx].isFlagged = true;
+            }
+            changed = true;
+          }
+        }
       }
     }
     this.minesRemaining = this.config.mines - this.countFlagged();
@@ -400,6 +427,7 @@ export class GameViewModel {
   private lose(explodedCell: Cell): void {
     this.status = GameStatus.LOST;
     this.stopTimer();
+    LogUtil.warn(`踩雷失败，用时 ${this.elapsedSeconds}s`);
     this.canChoose = false;
     this.choiceCandidates = [];
     for (const cell of this.cells) {
@@ -424,6 +452,7 @@ export class GameViewModel {
     if (revealed === this.totalCells() - this.config.mines) {
       this.status = GameStatus.WON;
       this.stopTimer();
+      LogUtil.info(`通关！用时 ${this.elapsedSeconds}s`);
       this.canChoose = false;
       this.choiceCandidates = [];
       for (const cell of this.cells) {
