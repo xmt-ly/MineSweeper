@@ -90,11 +90,15 @@
     },
     {
       "name": "operation_hint",
-      "value": "点按/左键跟随工具（⛏翻开·🚩插旗）· 长按=相反动作 · 点数字=翻开周围"
+      "value": "点按=选中的工具 · 长按=相反动作 · 点数字=翻开周围"
     },
     {
-      "name": "tool_hint",
-      "value": "点按工具：⛏翻开 / 🚩插旗"
+      "name": "tool_reveal",
+      "value": "⛏ 翻开"
+    },
+    {
+      "name": "tool_flag",
+      "value": "🚩 插旗"
     },
     {
       "name": "scroll_hint",

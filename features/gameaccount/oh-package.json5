@@ -1,0 +1,11 @@
+{
+  "name": "gameaccount",
+  "version": "1.0.0",
+  "description": "扫雷用户模块",
+  "main": "index.ets",
+  "author": "",
+  "license": "Apache-2.0",
+  "dependencies": {
+    "commons": "file:../../commons"
+  }
+}

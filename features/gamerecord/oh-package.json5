@@ -1,0 +1,11 @@
+{
+  "name": "gamerecord",
+  "version": "1.0.0",
+  "description": "扫雷成绩记录模块",
+  "main": "index.ets",
+  "author": "",
+  "license": "Apache-2.0",
+  "dependencies": {
+    "commons": "file:../../commons"
+  }
+}

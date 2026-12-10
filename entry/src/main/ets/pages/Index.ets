@@ -2,7 +2,8 @@
 // 桌面（鼠标）：左键=翻开 / 右键或工具切换=插旗 / 点已翻数字=chord
 // 触屏：长按=翻开，点按=插旗
 import { DifficultyPresets, GameConfig, GameStatus, GameViewModel } from 'gamecore';
-import { DeviceUtil } from 'commons';
+import { GameRecord, RecordService } from 'gamerecord';
+import { DeviceUtil, StorageUtil } from 'commons';
 import { display } from '@kit.ArkUI';
 import { GameHeader } from '../view/GameHeader';
 import { DifficultyBar } from '../view/DifficultyBar';
@@ -22,14 +23,77 @@ struct Index {
   @Local toolFlag: boolean = false;
   // 按屏幕宽度断点判定：2in1 用鼠标模型，phone/tablet 用触摸模型（只走一条通道）
   @Local useMouse: boolean = false;
+  // 当前难度的最佳用时（-1 = 暂无记录）
+  @Local bestSeconds: number = -1;
+  @Local records: GameRecord[] = [];
+  @Local showRecords: boolean = false;
+  @Local isNewRecord: boolean = false;
+  // 已结算的局号，防止同一局重复写入
+  private settledGeneration: number = -1;
 
   aboutToAppear(): void {
     this.useMouse = DeviceUtil.isMouseDevice();
     this.vm.newGame();
+    this.initStorage();
   }
 
   aboutToDisappear(): void {
     this.vm.dispose();
+  }
+
+  private async initStorage(): Promise<void> {
+    await StorageUtil.getInstance().init(getContext(this));
+    await this.refreshRecords();
+  }
+
+  private async refreshRecords(): Promise<void> {
+    this.bestSeconds = await RecordService.bestSeconds(this.difficulty);
+    this.records = await RecordService.list();
+  }
+
+  /** 状态一旦离开 PLAYING 就结算一次（按 generation 去重） */
+  private maybeSettle(): void {
+    if (this.vm.status === GameStatus.PLAYING) {
+      return;
+    }
+    if (this.settledGeneration === this.vm.generation) {
+      return;
+    }
+    this.settledGeneration = this.vm.generation;
+    this.persistRecord();
+  }
+
+  private async persistRecord(): Promise<void> {
+    const cfg = this.vm.config;
+    const rec = new GameRecord();
+    rec.difficulty = this.difficulty;
+    rec.rows = cfg.rows;
+    rec.cols = cfg.cols;
+    rec.mines = cfg.mines;
+    rec.seconds = this.vm.elapsedSeconds;
+    rec.won = this.vm.status === GameStatus.WON;
+    rec.at = Date.now();
+    const before = await RecordService.bestSeconds(this.difficulty);
+    await RecordService.save(rec);
+    const after = await RecordService.bestSeconds(this.difficulty);
+    this.isNewRecord = rec.won && after !== before;
+    this.bestSeconds = after;
+    this.records = await RecordService.list();
+  }
+
+  private difficultyName(level: number): string {
+    switch (level) {
+      case 1:
+        return '基础';
+      case 2:
+        return '中级';
+      case 3:
+        return '专家';
+      case 4:
+        return '满屏';
+      default:
+        return '自定义';
+    }
   }
 
   private screenVpWidth(): number {
@@ -47,6 +111,7 @@ struct Index {
   private applyDifficulty(level: number): void {
     this.difficulty = level;
     this.showCustom = level === 5;
+    this.isNewRecord = false;
     switch (level) {
       case 1:
         this.vm.newGame(new GameConfig(9, 9, 10));
@@ -75,6 +140,7 @@ struct Index {
         this.vm.newGame(DifficultyPresets.EASY);
         break;
     }
+    this.refreshRecords();
   }
 
   private playAgain(): void {
@@ -90,7 +156,9 @@ struct Index {
     const cols = Math.max(3, Math.min(60, this.customWidth));
     const mines = Math.max(1, Math.min(rows * cols - 9, this.customMines));
     this.showCustom = true;
+    this.isNewRecord = false;
     this.vm.newGame(new GameConfig(rows, cols, mines));
+    this.refreshRecords();
   }
 
   private rowFromIndex(index: number): number {
@@ -105,6 +173,7 @@ struct Index {
   private handleAction(index: number, reveal: boolean): void {
     if (this.vm.isChoiceCandidate(index)) {
       this.vm.applyChoiceAt(index);
+      this.maybeSettle();
       return;
     }
     if (reveal) {
@@ -112,6 +181,7 @@ struct Index {
     } else {
       this.vm.toggleFlag(this.rowFromIndex(index), this.colFromIndex(index));
     }
+    this.maybeSettle();
   }
 
   // 主操作：鼠标设备固定翻开；触摸设备跟随工具（⛏翻开 / 🚩插旗）
@@ -131,6 +201,7 @@ struct Index {
 
   private onNumberTap(index: number): void {
     this.vm.chord(this.rowFromIndex(index), this.colFromIndex(index));
+    this.maybeSettle();
   }
 
   build() {
@@ -149,6 +220,12 @@ struct Index {
             ? $r('app.string.won_message') : $r('app.string.lost_message'))
             .fontSize($r('app.float.status_font_size'))
             .fontColor($r('app.color.banner_text'))
+          if (this.isNewRecord) {
+            Text('🏆 新纪录')
+              .fontSize($r('app.float.status_font_size'))
+              .fontWeight(FontWeight.Bold)
+              .fontColor($r('app.color.banner_text'))
+          }
           Button($r('app.string.play_again'))
             .fontSize($r('app.float.status_font_size'))
             .fontColor($r('app.color.text_light'))
@@ -162,6 +239,52 @@ struct Index {
         .padding(12)
         .backgroundColor($r('app.color.banner_background'))
         .borderRadius(14)
+      }
+
+      // 最佳用时 + 记录入口
+      Row({ space: 10 }) {
+        Text(this.bestSeconds >= 0
+          ? `${this.difficultyName(this.difficulty)}最佳 ${this.bestSeconds}s`
+          : `${this.difficultyName(this.difficulty)}暂无最佳`)
+          .fontSize($r('app.float.status_font_size'))
+          .fontColor($r('app.color.text_secondary'))
+        Blank()
+        Text(this.showRecords ? '收起记录' : '记录')
+          .fontSize($r('app.float.status_font_size'))
+          .fontColor($r('app.color.accent'))
+          .onClick(() => {
+            this.showRecords = !this.showRecords;
+          })
+      }
+      .width('100%')
+
+      if (this.showRecords) {
+        Column({ space: 6 }) {
+          if (this.records.length === 0) {
+            Text('还没有记录，赢一局试试')
+              .fontSize($r('app.float.status_font_size'))
+              .fontColor($r('app.color.text_secondary'))
+          }
+          ForEach(this.records.slice(0, 10), (r: GameRecord, idx: number) => {
+            Row({ space: 8 }) {
+              Text(this.difficultyName(r.difficulty))
+                .fontSize($r('app.float.status_font_size'))
+                .fontColor($r('app.color.text_primary'))
+              Text(`${r.rows}×${r.cols}`)
+                .fontSize($r('app.float.status_font_size'))
+                .fontColor($r('app.color.text_secondary'))
+              Blank()
+              Text(r.won ? `${r.seconds}s` : '踩雷')
+                .fontSize($r('app.float.status_font_size'))
+                .fontColor(r.won ? $r('app.color.number_2') : $r('app.color.number_3'))
+            }
+            .width('100%')
+          }, (r: GameRecord, idx: number) => `${r.at}_${idx}`)
+        }
+        .width('100%')
+        .padding(10)
+        .backgroundColor($r('app.color.board_background'))
+        .borderRadius(12)
       }
 
       if (this.vm.totalCells() > 256) {

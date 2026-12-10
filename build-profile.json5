@@ -61,6 +61,18 @@
           ]
         }
       ]
+    },
+    {
+      "name": "gamerecord",
+      "srcPath": "./features/gamerecord",
+      "targets": [
+        {
+          "name": "default",
+          "applyToProducts": [
+            "default"
+          ]
+        }
+      ]
     }
   ]
 }

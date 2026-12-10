@@ -1,0 +1,11 @@
+{
+  "name": "gametheme",
+  "version": "1.0.0",
+  "description": "扫雷皮肤设置模块",
+  "main": "index.ets",
+  "author": "",
+  "license": "Apache-2.0",
+  "dependencies": {
+    "commons": "file:../../commons"
+  }
+}
