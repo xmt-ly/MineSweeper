@@ -8,6 +8,7 @@ import { CellView } from './CellView';
 export struct BoardView {
   @Param vm: GameViewModel = new GameViewModel();
   @Event onPrimary: (index: number) => void = () => {};
+  @Event onTouchPrimary: (index: number) => void = () => {};
   @Event onSecondary: (index: number) => void = () => {};
   @Event onLong: (index: number) => void = () => {};
   @Event onNumberTap: (index: number) => void = () => {};
@@ -65,6 +66,9 @@ export struct BoardView {
               fontSizeVp: Math.floor(this.cellSize() * 0.5),
               onPrimary: (i: number): void => {
                 this.onPrimary(i);
+              },
+              onTouchPrimary: (i: number): void => {
+                this.onTouchPrimary(i);
               },
               onSecondary: (i: number): void => {
                 this.onSecondary(i);

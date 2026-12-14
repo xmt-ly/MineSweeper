@@ -40,4 +40,17 @@ export class DeviceUtil {
   static isMouseDevice(): boolean {
     return DeviceUtil.resolveDeviceType(DeviceUtil.getWindowWidthVp()) === '2in1';
   }
+
+  /**
+   * 主操作决策（纯函数）：返回 true 表示本次主操作应翻开格子，false 表示插旗。
+   * - 触摸通道：永远跟随当前工具（选旗→插旗、选铲→翻开），与设备类型无关；
+   *   2in1 触屏同样适用，且宽度跨越 840vp 后触摸行为不翻转。
+   * - 鼠标通道：2in1（鼠标设备）固定翻开；非鼠标设备上跟随工具（与原行为一致）。
+   */
+  static primaryReveals(isMouseDevice: boolean, fromTouchChannel: boolean, toolIsFlag: boolean): boolean {
+    if (fromTouchChannel) {
+      return !toolIsFlag;
+    }
+    return isMouseDevice ? true : !toolIsFlag;
+  }
 }
