@@ -69,7 +69,7 @@ Implemented faithfully from minesweeper.cn, including non-obvious behaviors — 
 - **Difficulties** (level → config, owned by `Index.applyDifficulty`): 1 基础 9×9/10， 2 中级 16×16/40, 3 专家 99 mines in 30×16 portrait / 16×30 landscape (orientation from screen vp size), 4 满屏 (grid sized to screen, mine count from `GameUtil.fullScreenMines`: area ≥480 → 20.625% density, else `O²/5760 + O/8`), 5 自定义 (defaults 15×15/20, clamped rows 3–40, cols 3–60, mines 1…rows×cols−9).
 - **Chord**: tapping a revealed number reveals hidden unflagged neighbors when surrounding flags ≥ the number. 0-cells must be handed to `floodReveal` (which reveals and cascades) — do **not** pre-set `isRevealed` before calling it, or the flood stops and chord chaining silently breaks.
 - **Endgame "二选一" (forced guess)**: when exactly 1 mine + 1 safe cell remain hidden, `canChoose` is set and any tap on a candidate is routed to `applyChoiceAt` instead of reveal/flag. A wrong guess swaps the mine into the picked cell **only if** all revealed numbers stay consistent (`canSwapMines`) and play continues; otherwise the game is lost and the exploded cell must be the *real* mine (`lose(otherIndex)`), not the cell the player mistakenly picked.
-- **Auto-flag** (`vm.autoFlag`) must deduce flags only from revealed numbers (flags == number ⇒ remaining hidden neighbors are mines) and iterate to fixpoint. It must never read `Cell.isMine` directly — doing so spoils the board and permanently disables the 二选一 state.
+- **Auto-flag** (`vm.autoFlag`) must deduce flags only from revealed numbers (flags + hidden neighbors == number ⇒ all remaining hidden neighbors are mines; flags == number alone means the rest are safe) and iterate to fixpoint. It must never read `Cell.isMine` directly — doing so spoils the board and permanently disables the 二选一 state.
 - Win = all non-mine cells revealed (`checkWin` auto-flags remaining mines); loss reveals unflagged mines and marks wrong flags (`isWrongFlag`).
 
 ## Input Model — Read Before Touching Cell/Index Interaction
@@ -78,6 +78,7 @@ Device class is decided **once** in `Index.aboutToAppear()` by screen-width brea
 
 - Mouse model (`2in1`): left click = reveal (or chord on a revealed number), right click = flag.
 - Touch model: tap = current tool （铲 reveal / 旗 flag, `toolFlag`), long-press (≥ `GameConstants.LONG_PRESS_MS` = 320ms) = opposite action.
+- Touch channel exception: a genuine **touch** tap always follows the current tool, even on `2in1` (`DeviceUtil.primaryReveals(isMouseDevice, fromTouch=true, toolFlag)`); only the mouse channel is pinned to reveal on `2in1`. CellView reports the two channels separately (`onPrimary` vs `onTouchPrimary`) so finger taps on a ≥840vp touchscreen cannot reveal — or detonate — a cell while the flag tool is selected.
 
 `CellView` receives **both** `onMouse` and `onTouch` channels because a single physical click can fire both; `accept()` drops any second action within 400ms on the same cell. Without this, `toggleFlag` runs twice and cancels itself. Revealed-number taps go to `onNumberTap` → `vm.chord` on both channels.
 

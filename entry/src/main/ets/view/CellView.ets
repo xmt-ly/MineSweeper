@@ -14,6 +14,8 @@ export struct CellView {
   @Param fontSizeVp: number = 18;
   @Param cellSizeVp: number = 36;
   @Event onPrimary: (index: number) => void = () => {};
+  // 触摸通道的主操作与鼠标通道分开上报：触摸必须跟随当前工具（2in1 上选旗时点按应插旗而非翻开）
+  @Event onTouchPrimary: (index: number) => void = () => {};
   @Event onSecondary: (index: number) => void = () => {};
   @Event onLong: (index: number) => void = () => {};
   @Event onNumberTap: (index: number) => void = () => {};
@@ -156,7 +158,7 @@ export struct CellView {
           this.onLong(this.cellIndex);
         }
       } else if (this.accept()) {
-        this.onPrimary(this.cellIndex);
+        this.onTouchPrimary(this.cellIndex);
       }
     })
   }

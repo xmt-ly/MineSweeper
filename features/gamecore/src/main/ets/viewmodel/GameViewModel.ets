@@ -345,7 +345,8 @@ export class GameViewModel {
     }
   }
 
-  // 自动标雷：只标"能被已翻数字推出来"的雷（旗数 == 数字时，其余隐藏邻居必是雷），
+  // 自动标雷：只标"能被已翻数字推出来"的雷——当某数字周围「已插旗数 + 隐藏邻居数 == 数字」时，
+  // 隐藏邻居必全是雷；若旗数已等于数字，则剩余隐藏邻居必是安全格，绝不能标。
   // 不读 isMine 真值，因此不会剧透，也不会让"二选一"失效
   private autoFlagHiddenMines(): void {
     let changed = true;
@@ -372,7 +373,7 @@ export class GameViewModel {
               hidden.push(this.cellIndex(nr, nc));
             }
           }
-          if (hidden.length > 0 && flags === cell.adjacentMines) {
+          if (hidden.length > 0 && flags + hidden.length === cell.adjacentMines) {
             for (const idx of hidden) {
               this.cells[idx].isFlagged = true;
             }

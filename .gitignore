@@ -11,3 +11,8 @@
 /.clang-tidy
 **/.test
 /.appanalyzer
+# 签名材料（证书/资料包/密钥库）只留在本机或 CI 秘密存储，永不入库，见 docs/SIGNING.md
+*.p12
+*.pfx
+*.cer
+*.p7b

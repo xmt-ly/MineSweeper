@@ -184,9 +184,14 @@ struct Index {
     this.maybeSettle();
   }
 
-  // 主操作：鼠标设备固定翻开；触摸设备跟随工具（⛏翻开 / 🚩插旗）
+  // 主操作（鼠标通道）：决策见 DeviceUtil.primaryReveals（2in1 鼠标固定翻开，非鼠标设备跟随工具）
   private onPrimary(index: number): void {
-    this.handleAction(index, this.useMouse ? true : !this.toolFlag);
+    this.handleAction(index, DeviceUtil.primaryReveals(this.useMouse, false, this.toolFlag));
+  }
+
+  // 触摸主操作：永远跟随当前工具——2in1 触屏选旗时点按必须插旗，选铲时才翻开
+  private onTouchPrimary(index: number): void {
+    this.handleAction(index, DeviceUtil.primaryReveals(this.useMouse, true, this.toolFlag));
   }
 
   // 次操作（鼠标右键）：固定插旗
@@ -313,11 +318,16 @@ struct Index {
         }
       })
 
+      // Scroll 直接子元素就是 BoardView（BoardView 根节点为数值宽高 = 棋盘实际尺寸），
+      // 其尺寸即滚动范围；切勿再包一层 width/height('100%') 的容器把范围截到视口大小
       Scroll() {
         BoardView({
           vm: this.vm,
           onPrimary: (i: number): void => {
             this.onPrimary(i);
+          },
+          onTouchPrimary: (i: number): void => {
+            this.onTouchPrimary(i);
           },
           onSecondary: (i: number): void => {
             this.onSecondary(i);
